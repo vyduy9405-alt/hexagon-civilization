@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>六边形文明 · 简化版</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #14161c;
+    color: #e6e8ee;
+    font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+    height: 100vh;
+    height: 100dvh;              /* 手机浏览器地址栏会伸缩，用 dvh 才不会被截断 */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    touch-action: manipulation;  /* 去掉手机上双击缩放的 300ms 延迟 */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* ---------- 顶部状态栏 ---------- */
+  #topbar {
+    display: flex; align-items: center; gap: 22px;
+    padding: 10px 18px;
+    background: #1c1f28;
+    border-bottom: 1px solid #2b303c;
+    flex-shrink: 0;
+    font-size: 14px;
+  }
+  #topbar .stat { display: flex; align-items: baseline; gap: 6px; }
+  #topbar .stat .lbl { color: #8b93a7; font-size: 12px; }
+  #topbar .stat .val { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #topbar .stat .inc { font-size: 12px; color: #5fc98a; font-variant-numeric: tabular-nums; }
+  #topbar .title { font-weight: 700; letter-spacing: 1px; color: #f2b23e; margin-right: 6px; }
+  .food  { color: #7fd88f; }
+  .prod  { color: #f0a94c; }
+  .sci   { color: #6fb6f5; }
+
+  /* ---------- 主区域 ---------- */
+  #main { flex: 1; display: flex; min-height: 0; }
+  #canvasWrap {
+    flex: 1; display: flex; background: #0f1116;
+    overflow: auto; -webkit-overflow-scrolling: touch; padding: 8px;
+  }
+  /* 用 margin:auto 居中而不是 justify-content，放大后左边才不会被裁掉 */
+  /* 只设宽度、高度自适应，缩放时不变形，点击坐标才算得准 */
+  canvas { display: block; margin: auto; height: auto; }
+
+  /* ---------- 右侧面板 ---------- */
+  #side {
+    width: 268px; flex-shrink: 0;
+    background: #1c1f28; border-left: 1px solid #2b303c;
+    display: flex; flex-direction: column;
+  }
+  #panel { padding: 14px; overflow-y: auto; flex: 1; font-size: 13px; line-height: 1.7; }
+  #panel h3 { font-size: 15px; margin-bottom: 8px; color: #f2b23e; }
+  #panel .row { display: flex; justify-content: space-between; color: #b6bdcd; }
+  #panel .row b { color: #e6e8ee; font-weight: 600; }
+  #panel .hint { color: #7b8399; font-size: 12px; margin-top: 10px; line-height: 1.6; }
+  #panel .sep { height: 1px; background: #2b303c; margin: 12px 0; }
+
+  .bar { height: 6px; background: #2b303c; border-radius: 3px; overflow: hidden; margin: 4px 0 8px; }
+  .bar > i { display: block; height: 100%; border-radius: 3px; }
+
+  button {
+    font-family: inherit; font-size: 13px; cursor: pointer;
+    background: #2b3140; color: #e6e8ee;
+    border: 1px solid #3a4152; border-radius: 6px;
+    padding: 7px 10px; transition: .12s;
+  }
+  button:hover:not(:disabled) { background: #39415a; border-color: #4e5772; }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  .btnrow { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .btnrow button { text-align: left; }
+  .btnrow button.on { background: #3d4d3a; border-color: #5e7a58; }
+
+  #log {
+    height: 128px; flex-shrink: 0;
+    border-top: 1px solid #2b303c; padding: 8px 12px;
+    overflow-y: auto; font-size: 12px; color: #8b93a7; line-height: 1.6;
+  }
+  #log div { margin-bottom: 2px; }
+
+  #bottom {
+    padding: 10px 14px; border-top: 1px solid #2b303c;
+    display: flex; gap: 6px; align-items: center;
+  }
+  #endTurn { flex: 1; background: #b8862a; border-color: #d8a23c; font-weight: 600; padding: 10px; }
+  #endTurn:hover { background: #d09a30; }
+  #bottom .zoombtn { padding: 10px 11px; font-size: 15px; line-height: 1; }
+
+  /* ---------- 手机 / 窄屏适配 ---------- */
+  @media (max-width: 900px) {
+    #main { flex-direction: column; }
+    #canvasWrap { flex: none; height: 44vh; padding: 4px; }
+    #side {
+      width: 100%; flex: 1; min-height: 0;
+      border-left: none; border-top: 1px solid #2b303c;
+    }
+    #topbar {
+      gap: 12px; padding: 7px 10px; overflow-x: auto; white-space: nowrap;
+      -webkit-overflow-scrolling: touch;
+    }
+    #topbar .title { display: none; }
+    #topbar .stat .val { font-size: 14px; }
+    #topbar .stat .lbl { font-size: 11px; }
+    #panel { padding: 11px 13px; }
+    #log { height: 74px; }
+    /* 手机上按钮要够大，手指才点得准 */
+    button { padding: 10px 12px; font-size: 14px; }
+    #start h1 { font-size: 26px; letter-spacing: 5px; text-indent: 5px; }
+    #start .sub { font-size: 13px; margin-bottom: 18px; }
+    #start { padding: 20px 14px; justify-content: flex-start; padding-top: 32px; }
+    #leaders { grid-template-columns: 1fr; gap: 10px; }
+    .leader { padding: 12px 13px; }
+    .leader:hover { transform: none; }   /* 手机没有 hover，去掉位移避免点击时抖动 */
+    #overlay h1 { font-size: 26px; }
+  }
+
+  /* ---------- 开始界面 ---------- */
+  #main, #topbar { visibility: hidden; }   /* 选完领袖才显示棋盘 */
+  #start {
+    position: fixed; inset: 0; z-index: 20;
+    background: radial-gradient(ellipse at 50% 0%, #1e2430 0%, #0f1116 70%);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; overflow-y: auto;
+  }
+  #start.show { display: flex; }
+  #start h1 {
+    font-size: 38px; letter-spacing: 10px; color: #f2b23e;
+    font-weight: 700; margin-bottom: 10px; text-indent: 10px;
+  }
+  #start .sub  { color: #b6bdcd; font-size: 14px; margin-bottom: 26px; }
+  #start .foot { color: #6b7285; font-size: 12px; margin-top: 24px; }
+
+  #leaders {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(238px, 1fr));
+    max-width: 800px; width: 100%;
+  }
+  .leader {
+    background: #1c1f28; border: 1px solid #2b303c; border-radius: 10px;
+    padding: 14px 15px; cursor: pointer; transition: .15s;
+  }
+  .leader:hover {
+    background: #232836; border-color: #f2b23e;
+    transform: translateY(-3px);
+    box-shadow: 0 8px 22px rgba(0,0,0,.45);
+  }
+  .leader .lic    { font-size: 26px; line-height: 1; margin-bottom: 8px; }
+  .leader .lname  { font-size: 17px; font-weight: 700; color: #e6e8ee; }
+  .leader .lname span {
+    font-size: 11px; font-weight: 400; color: #8b93a7;
+    border: 1px solid #3a4152; border-radius: 4px;
+    padding: 1px 5px; margin-left: 7px; vertical-align: 2px;
+  }
+  .leader .ltitle { font-size: 12px; color: #f2b23e; margin: 5px 0 8px; letter-spacing: 2px; }
+  .leader .ldesc  { font-size: 13px; color: #c3cad9; line-height: 1.65; }
+  .leader .lplay  {
+    font-size: 12px; color: #7b8399; line-height: 1.6;
+    margin-top: 8px; padding-top: 8px; border-top: 1px dashed #2b303c;
+  }
+
+  /* ---------- 结束弹窗 ---------- */
+  #overlay {
+    position: fixed; inset: 0; background: rgba(10,12,16,.86);
+    display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px;
+  }
+  #overlay.show { display: flex; }
+  #overlay h1 { font-size: 34px; color: #f2b23e; }
+  #overlay p { color: #b6bdcd; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<!-- ========== 开始界面：选择领袖 ========== -->
+<div id="start" class="show">
+  <h1>六 边 形 文 明</h1>
+  <p class="sub">选择你的领袖 —— 每位领袖的能力不同，会带来完全不一样的玩法</p>
+  <div id="leaders"></div>
+  <p class="foot">目标：在第 60 回合时占据比对手更多的领土，或直接攻下对方所有城市</p>
+</div>
+
+<div id="topbar">
+  <span class="title">六边形文明</span>
+  <div class="stat"><span class="lbl">领袖</span><span class="val" id="tLeader" style="font-size:14px">—</span></div>
+  <div class="stat"><span class="lbl">回合</span><span class="val" id="tTurn">1 / 60</span></div>
+  <div class="stat"><span class="lbl food">食物</span><span class="val food" id="tFood">0</span><span class="inc" id="tFoodInc"></span></div>
+  <div class="stat"><span class="lbl prod">生产力</span><span class="val prod" id="tProd">0</span><span class="inc" id="tProdInc"></span></div>
+  <div class="stat"><span class="lbl sci">科技</span><span class="val sci" id="tSci">0</span><span class="inc" id="tSciInc"></span></div>
+  <div class="stat"><span class="lbl">城市</span><span class="val" id="tCity">0</span></div>
+  <div class="stat"><span class="lbl">领土</span><span class="val" id="tLand">0</span></div>
+</div>
+
+<div id="main">
+  <div id="canvasWrap"><canvas id="cv"></canvas></div>
+  <aside id="side">
+    <div id="panel"></div>
+    <div id="log"></div>
+    <div id="bottom">
+      <button class="zoombtn" onclick="zoomBy(-1)" title="缩小">－</button>
+      <button class="zoombtn" onclick="zoomFit()" title="缩放到刚好放下整张地图">⤢</button>
+      <button class="zoombtn" onclick="zoomBy(1)" title="放大">＋</button>
+      <button id="endTurn">结束回合</button>
+    </div>
+  </aside>
+</div>
+
+<div id="overlay">
+  <h1 id="ovTitle"></h1>
+  <p id="ovText"></p>
+  <button onclick="location.reload()">再来一局</button>
+</div>
+
+<script>
+/* ==========================================================================
+   ①  CONFIG —— 所有数值参数集中在这里，想调整游戏平衡改这里就行
+   ========================================================================== */
+const CONFIG = {
+
+  // 地图与生成
+  map: {
+    W: 20,              // 横向格数
+    H: 14,              // 纵向格数
+    hexSize: 28,        // 六边形半径（像素），越大画面越大
+    oceanLevel:    0.16,// 海拔低于此值 → 海洋（调大 = 海更多）
+    hillLevel:     0.60,// 海拔高于此值 → 丘陵
+    mountainLevel: 0.82,// 海拔高于此值 → 山脉
+    edgeFalloff:   0.55,// 边缘压低海拔的强度，越大边缘海洋越多
+  },
+
+  // 地形属性：food/prod=每回合产出，move=进入所需移动力，defense=防御加成
+  terrain: {
+    grass:    { name:'草原', color:'#4c9a5a', food:2, prod:0, move:1, defense:0,   passable:true,  claimable:true  },
+    plains:   { name:'平原', color:'#9fae5b', food:1, prod:1, move:1, defense:0,   passable:true,  claimable:true  },
+    hills:    { name:'丘陵', color:'#8b7a4d', food:0, prod:2, move:2, defense:0.30, passable:true,  claimable:true  },
+    forest:   { name:'森林', color:'#2f6b45', food:1, prod:1, move:2, defense:0.20, passable:true,  claimable:true  },
+    desert:   { name:'沙漠', color:'#cbb87f', food:0, prod:0, move:1, defense:0,   passable:true,  claimable:true  },
+    mountain: { name:'山脉', color:'#6d6a72', food:0, prod:0, move:99, defense:0,  passable:false, claimable:false, science:1 },
+    ocean:    { name:'海洋', color:'#27496b', food:0, prod:0, move:99, defense:0,  passable:false, claimable:false },
+  },
+
+  // 单位属性
+  units: {
+    settler: { name:'开拓者', icon:'拓', move:2, cost:30, attack:0, defense:2, vision:2 },
+    warrior: { name:'战士',   icon:'⚔',  move:2, cost:20, attack:8, defense:7, vision:2 },
+    scout:   { name:'侦察兵', icon:'侦', move:4, cost:15, attack:3, defense:4, vision:3 },
+  },
+
+  // 城市规则
+  city: {
+    minDistance: 3,     // 两城之间最小距离
+    startRadius: 1,     // 建城时立刻占领的圈数
+    maxRadius:   3,     // 边界最多扩张到第几圈
+    baseFood:    2,     // 城市中心格额外产出
+    baseProd:    1,
+    baseScience: 1,
+    growthBase:  12,    // 人口增长所需食物 = growthBase + pop * growthPerPop
+    growthPerPop: 8,
+    vision:      3,
+    maxHp:       24,    // 城防值：被攻击时扣血，归零才会陷落
+    regen:        3,    // 每回合恢复的城防值
+    defenseBonus: 0.5,  // 驻守城里的单位获得 +50% 防御
+  },
+
+  // 游戏与 AI
+  game: {
+    maxTurn:    60,     // 到此回合结算，领土多者胜
+    aiMaxCities: 4,     // AI 最多建几座城
+    combatLuck: 0.25,   // 战斗随机浮动幅度（0=完全按数值，越大越看运气）
+    aiAggression: 14,   // AI 从第几回合开始主动远征进攻
+    startDistance: 11,  // 双方出生点至少相隔几格
+  },
+
+  players: [
+    { id:0, color:'#f2b23e', isAI:false },   // 玩家永远是金色
+    { id:1, color:'#e0574f', isAI:true  },   // AI 永远是红色
+  ],
+};
+
+
+/* ==========================================================================
+   ①-B  领袖 —— 开局选择，每位能力影响不同的玩法路线
+        eff 里的字段会被下面的「领袖加成」函数读取，想加新领袖照抄一条即可
+   ========================================================================== */
+const LEADERS = [
+  {
+    id:'qin', name:'秦始皇', civ:'秦', icon:'🏯', title:'筑城',
+    desc:'城防上限 +12、每回合多恢复 2 点；城市边界可多扩张一圈。',
+    play:'守成流：城池极难攻破，地盘又比别人大一圈，安心发展到第 60 回合比领土。',
+    cities:['咸阳','邯郸','临淄','大梁','郢都','蓟城','新郑','晋阳'],
+    eff:{ cityHp:12, cityRegen:2, maxRadius:1 },
+  },
+  {
+    id:'khan', name:'成吉思汗', civ:'蒙古', icon:'🐎', title:'铁骑',
+    desc:'战士攻击 +3、移动力 +1。',
+    play:'侵略流：早点造战士推过去，直接打掉对方城市。',
+    cities:['哈拉和林','上都','漠北','斡难河','燕然','金帐','怯绿连','阿尔泰'],
+    eff:{ warriorAtk:3, warriorMove:1 },
+  },
+  {
+    id:'yu', name:'大禹', civ:'夏', icon:'🌊', title:'治水',
+    desc:'草原、平原、沙漠每回合额外 +1 食物。',
+    play:'人口流：城市长得飞快，靠人口增长自动铺开领土；沙漠地带也不怕。',
+    cities:['阳城','安邑','斟鄩','原','老丘','西河','帝丘','纶城'],
+    eff:{ yield:{ grass:{food:1}, plains:{food:1}, desert:{food:1} } },
+  },
+  {
+    id:'ban', name:'鲁班', civ:'鲁', icon:'⚒', title:'匠作',
+    desc:'丘陵与森林每回合额外 +1 生产力，训练所有单位便宜 25%。',
+    play:'爆兵流：出兵又快又便宜，能一边铺城一边守家。',
+    cities:['曲阜','琅琊','即墨','薛城','费邑','郕城','鄪邑','阚城'],
+    eff:{ yield:{ hills:{prod:1}, forest:{prod:1} }, unitCostMul:0.75 },
+  },
+  {
+    id:'qian', name:'张骞', civ:'汉', icon:'🧭', title:'凿空',
+    desc:'开拓者与侦察兵移动力 +1，所有单位视野 +1。',
+    play:'机动流：抢地快，开局就能看清大半张地图，好位置全被你占。',
+    cities:['长安','敦煌','酒泉','武威','张掖','西域','轮台','龟兹'],
+    eff:{ civMove:1, vision:1 },
+  },
+  {
+    id:'wu', name:'武则天', civ:'唐', icon:'👑', title:'广布',
+    desc:'开拓者便宜 40%，人口增长所需食物 -15%。',
+    play:'扩张流：抢在对手前面把城铺满地图，用城市数量压死对方。',
+    cities:['神都','长安','扬州','益州','幽州','广州','太原','荆州'],
+    eff:{ settlerCostMul:0.6, growthMul:0.85 },
+  },
+];
+
+
+/* ==========================================================================
+   ②  六边形数学 —— 使用 odd-r 偏移坐标（奇数行右移半格），内部换算成轴向坐标
+   ========================================================================== */
+
+const SQRT3 = Math.sqrt(3);
+
+// 轴向坐标的 6 个方向，顺序和绘制边的编号一一对应（用于画归属描边）
+const DIRS = [
+  { q: +1, r:  0 },  // 0 → 东
+  { q:  0, r: +1 },  // 1 → 东南
+  { q: -1, r: +1 },  // 2 → 西南
+  { q: -1, r:  0 },  // 3 → 西
+  { q:  0, r: -1 },  // 4 → 西北
+  { q: +1, r: -1 },  // 5 → 东北
+];
+
+// 偏移坐标 → 轴向坐标
+function toAxial(col, row) {
+  return { q: col - ((row - (row & 1)) >> 1), r: row };
+}
+// 轴向坐标 → 偏移坐标
+function toOffset(q, r) {
+  return { col: q + ((r - (r & 1)) >> 1), row: r };
+}
+// 两格之间的六边形距离
+function hexDist(a, b) {
+  const A = toAxial(a.col, a.row), B = toAxial(b.col, b.row);
+  return (Math.abs(A.q - B.q) + Math.abs(A.q + A.r - B.q - B.r) + Math.abs(A.r - B.r)) / 2;
+}
+// 六边形中心的像素坐标（尖顶朝上）
+function hexCenter(col, row) {
+  const s = CONFIG.map.hexSize;
+  return {
+    x: SQRT3 * s * (col + (row & 1) * 0.5) + SQRT3 * s * 0.5 + 2,
+    y: 1.5 * s * row + s + 2,
+  };
+}
+// 六边形第 i 个顶点
+function hexCorner(cx, cy, i) {
+  const a = Math.PI / 180 * (60 * i - 30);
+  return { x: cx + CONFIG.map.hexSize * Math.cos(a), y: cy + CONFIG.map.hexSize * Math.sin(a) };
+}
+
+
+/* ==========================================================================
+   ③  地图生成 —— 用「平滑随机噪声」生成成片分布的地形，边缘自动变海洋
+   ========================================================================== */
+
+const lerp   = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+
+// 生成一张 W×H 的平滑噪声图（cells 越小，色块越大越成片）
+function makeNoise(W, H, cells) {
+  const gw = cells + 1;
+  const gh = Math.max(2, Math.round(cells * H / W) + 1);
+  const g = [];
+  for (let y = 0; y < gh; y++) {
+    const row = [];
+    for (let x = 0; x < gw; x++) row.push(Math.random());
+    g.push(row);
+  }
+  const out = [];
+  let min = 1, max = 0;
+  for (let r = 0; r < H; r++) {
+    const row = [];
+    for (let c = 0; c < W; c++) {
+      const fx = (c / (W - 1)) * (gw - 1), fy = (r / (H - 1)) * (gh - 1);
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const x1 = Math.min(x0 + 1, gw - 1), y1 = Math.min(y0 + 1, gh - 1);
+      const tx = smooth(fx - x0), ty = smooth(fy - y0);
+      const a = lerp(g[y0][x0], g[y0][x1], tx);
+      const b = lerp(g[y1][x0], g[y1][x1], tx);
+      const v = lerp(a, b, ty);
+      if (v < min) min = v;
+      if (v > max) max = v;
+      row.push(v);
+    }
+    out.push(row);
+  }
+  // 归一化到 0~1，保证阈值稳定生效
+  const span = (max - min) || 1;
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) out[r][c] = (out[r][c] - min) / span;
+  return out;
+}
+
+function generateMap() {
+  const { W, H, oceanLevel, hillLevel, mountainLevel, edgeFalloff } = CONFIG.map;
+  const elev = makeNoise(W, H, 5);   // 海拔
+  const moist = makeNoise(W, H, 4);  // 湿度
+  const map = [];
+
+  for (let row = 0; row < H; row++) {
+    const line = [];
+    for (let col = 0; col < W; col++) {
+      // 越靠近地图边缘，海拔被压得越低 → 边缘形成海洋
+      const nx = (col / (W - 1)) * 2 - 1;
+      const ny = (row / (H - 1)) * 2 - 1;
+      const edge = Math.max(Math.abs(nx), Math.abs(ny));
+      const h = elev[row][col] - Math.pow(edge, 4) * edgeFalloff;
+      const m = moist[row][col];
+
+      let terrain;
+      if (h < oceanLevel)            terrain = 'ocean';
+      else if (h > mountainLevel)    terrain = 'mountain';
+      else if (h > hillLevel)        terrain = 'hills';
+      else if (m < 0.28)             terrain = 'desert';
+      else if (m < 0.50)             terrain = 'plains';
+      else if (m < 0.78)             terrain = 'grass';
+      else                           terrain = 'forest';
+
+      line.push({
+        col, row, terrain,
+        owner: null,      // 归属玩家 id
+        cityId: null,     // 属于哪座城市
+        explored: [false, false],  // 每个玩家是否探索过
+        visible:  [false, false],  // 每个玩家当前是否看得见
+      });
+    }
+    map.push(line);
+  }
+  return map;
+}
+
+// 判断某格是否适合作为出生点（陆地、周围陆地多）
+function startScore(map, t) {
+  const T = CONFIG.terrain[t.terrain];
+  if (!T.claimable) return -1;
+  if (t.terrain === 'desert') return -1;
+  let s = T.food * 2 + T.prod;
+  for (const n of neighborsOf(map, t)) {
+    const N = CONFIG.terrain[n.terrain];
+    if (!N.claimable) continue;
+    s += N.food + N.prod;
+  }
+  return s;
+}
+
+// 生成一个双方都有像样出生点的世界（不合格就重新生成）
+function generateWorld() {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const map = generateMap();
+    const W = CONFIG.map.W;
+    let left = null, right = null;
+    for (const row of map) for (const t of row) {
+      const s = startScore(map, t);
+      if (s < 8) continue;
+      if (t.col < W * 0.32) { if (!left  || s > left.s)  left  = { t, s }; }
+      if (t.col > W * 0.68) { if (!right || s > right.s) right = { t, s }; }
+    }
+    if (left && right && hexDist(left.t, right.t) >= CONFIG.game.startDistance) {
+      return { map, starts: [left.t, right.t] };
+    }
+  }
+  // 极端情况下的兜底（几乎不会走到这里）
+  const map = generateMap();
+  const land = map.flat().filter(t => CONFIG.terrain[t.terrain].claimable);
+  return { map, starts: [land[0], land[land.length - 1]] };
+}
+
+
+/* ==========================================================================
+   ④  游戏状态与基础查询
+   ========================================================================== */
+
+const state = {
+  turn: 1,
+  map: null,
+  units: [],
+  cities: [],
+  players: CONFIG.players.map(p => ({ ...p, science: 0, name: '', leader: null })),
+  selUnit: null,
+  selCity: null,
+  selTile: null,
+  reach: null,       // Map: "col,row" → { cost }
+  attackable: [],    // 当前可攻击的格子
+  over: false,
+  nextId: 1,
+};
+
+const key = t => t.col + ',' + t.row;
+const tileAt = (col, row) =>
+  (row < 0 || row >= CONFIG.map.H || col < 0 || col >= CONFIG.map.W) ? null : state.map[row][col];
+
+function neighborsOf(map, t) {
+  const A = toAxial(t.col, t.row);
+  const out = [];
+  for (const d of DIRS) {
+    const o = toOffset(A.q + d.q, A.r + d.r);
+    const n = (o.row < 0 || o.row >= CONFIG.map.H || o.col < 0 || o.col >= CONFIG.map.W)
+      ? null : map[o.row][o.col];
+    if (n) out.push(n);
+  }
+  return out;
+}
+const neighbors = t => neighborsOf(state.map, t);
+
+// 半径 r 以内的所有格子
+function tilesInRange(center, radius) {
+  const out = [];
+  for (const row of state.map) for (const t of row) {
+    if (hexDist(center, t) <= radius) out.push(t);
+  }
+  return out;
+}
+
+const unitAt = t => state.units.find(u => u.col === t.col && u.row === t.row) || null;
+const cityAt = t => state.cities.find(c => c.col === t.col && c.row === t.row) || null;
+const T = t => CONFIG.terrain[t.terrain];
+
+
+/* ---------- 领袖加成 ----------
+   游戏里所有涉及数值的地方都走下面这几个函数，而不是直接读 CONFIG，
+   这样加新领袖只要在 LEADERS 里写 eff，不用改逻辑。 */
+
+const LD = pid => state.players[pid].leader;
+
+// 单位属性（attack / defense / move / vision / cost）
+function unitStat(pid, type, stat) {
+  const e = LD(pid).eff;
+  let v = CONFIG.units[type][stat];
+  if (type === 'warrior' && stat === 'attack') v += e.warriorAtk  || 0;
+  if (type === 'warrior' && stat === 'move')   v += e.warriorMove || 0;
+  if (type !== 'warrior' && stat === 'move')   v += e.civMove     || 0;
+  if (stat === 'vision')                       v += e.vision      || 0;
+  if (stat === 'cost')                         v = Math.round(v * (e.unitCostMul || 1));
+  if (type === 'settler' && stat === 'cost')   v = Math.round(v * (e.settlerCostMul || 1));
+  return v;
+}
+
+// 地块产出（领袖可能给特定地形加成）
+function tileYield(pid, tile) {
+  const base = T(tile);
+  const b = (LD(pid).eff.yield || {})[tile.terrain] || {};
+  return { food: base.food + (b.food || 0), prod: base.prod + (b.prod || 0) };
+}
+
+const cityMaxHp   = pid => CONFIG.city.maxHp + (LD(pid).eff.cityHp || 0);
+const cityRegen   = pid => CONFIG.city.regen + (LD(pid).eff.cityRegen || 0);
+const cityRadius0 = pid => CONFIG.city.startRadius + (LD(pid).eff.startRadius || 0);
+const cityRadiusMax = pid => CONFIG.city.maxRadius + (LD(pid).eff.maxRadius || 0);
+const growthNeed  = (pid, pop) =>
+  Math.round((CONFIG.city.growthBase + pop * CONFIG.city.growthPerPop) * (LD(pid).eff.growthMul || 1));
+
+
+/* ==========================================================================
+   ⑤  移动与寻路
+   ========================================================================== */
+
+// 从 unit 当前位置出发，算出本回合所有能到达的格子
+// 规则：只要还剩移动力（>0），就允许再走一格（哪怕代价超出剩余移动力）
+function computeReach(unit) {
+  const start = tileAt(unit.col, unit.row);
+  const best = new Map([[key(start), 0]]);
+  const queue = [{ t: start, cost: 0 }];
+
+  while (queue.length) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const cur = queue.shift();
+    if (cur.cost >= unit.mp) continue;        // 移动力已耗尽，不能再往外走
+    for (const n of neighbors(cur.t)) {
+      if (!T(n).passable) continue;
+      if (unitAt(n)) continue;                // 不能穿过／叠放任何单位
+      const c = cur.cost + T(n).move;
+      if (best.has(key(n)) && best.get(key(n)) <= c) continue;
+      best.set(key(n), c);
+      queue.push({ t: n, cost: c });
+    }
+  }
+  best.delete(key(start));
+  return best;
+}
+
+// 完整寻路（不受本回合移动力限制），AI 用来朝目标前进
+function findPath(from, to, ignoreUnitsAt) {
+  const cameFrom = new Map();
+  const best = new Map([[key(from), 0]]);
+  const queue = [{ t: from, cost: 0 }];
+  let found = false;
+
+  while (queue.length) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const cur = queue.shift();
+    if (cur.t === to) { found = true; break; }
+    if (cur.cost > 200) continue;
+    for (const n of neighbors(cur.t)) {
+      if (!T(n).passable) continue;
+      if (n !== to && unitAt(n)) continue;
+      const c = cur.cost + T(n).move;
+      if (best.has(key(n)) && best.get(key(n)) <= c) continue;
+      best.set(key(n), c);
+      cameFrom.set(key(n), cur.t);
+      queue.push({ t: n, cost: c });
+    }
+  }
+  if (!found) return null;
+  const path = [];
+  let cur = to;
+  while (cur !== from) { path.unshift(cur); cur = cameFrom.get(key(cur)); if (!cur) return null; }
+  return path;
+}
+
+function moveUnit(unit, dest, cost) {
+  unit.col = dest.col;
+  unit.row = dest.row;
+  unit.mp = Math.max(0, unit.mp - cost);
+  updateVision(unit.owner);
+}
+
+
+/* ==========================================================================
+   ⑥  城市 · 领土 · 产出
+   ========================================================================== */
+
+function canFoundCity(tile, owner) {
+  if (!T(tile).claimable) return false;
+  if (tile.owner !== null && tile.owner !== owner) return false;
+  for (const c of state.cities) {
+    if (hexDist(c, tile) < CONFIG.city.minDistance) return false;
+  }
+  return true;
+}
+
+function claimTile(tile, city) {
+  if (!T(tile).claimable) return false;
+  if (tile.owner !== null) return false;
+  tile.owner = city.owner;
+  tile.cityId = city.id;
+  return true;
+}
+
+function foundCity(tile, owner) {
+  const names = LD(owner).cities;
+  const city = {
+    id: state.nextId++,
+    owner, col: tile.col, row: tile.row,
+    name: names[state.cities.filter(c => c.owner === owner).length % names.length],
+    pop: 1, food: 0, prod: 0,
+    hp: cityMaxHp(owner),
+    production: null,
+  };
+  state.cities.push(city);
+  tile.owner = owner; tile.cityId = city.id;
+  for (const t of tilesInRange(tile, cityRadius0(owner))) claimTile(t, city);
+  updateVision(owner);
+  log(`${state.players[owner].name} 建立了城市「${city.name}」`, owner);
+  return city;
+}
+
+// 人口增长时，自动占领并「工作」一块产出最高的邻近空地
+function expandBorder(city) {
+  const center = tileAt(city.col, city.row);
+  const cands = tilesInRange(center, cityRadiusMax(city.owner))
+    .filter(t => t.owner === null && T(t).claimable);
+  if (!cands.length) return null;
+  cands.sort((a, b) => {
+    const ya = tileYield(city.owner, a), yb = tileYield(city.owner, b);
+    const sa = ya.food * 1.2 + ya.prod, sb = yb.food * 1.2 + yb.prod;
+    if (sb !== sa) return sb - sa;
+    return hexDist(center, a) - hexDist(center, b);
+  });
+  claimTile(cands[0], city);
+  return cands[0];
+}
+
+function cityTiles(city) {
+  return state.map.flat().filter(t => t.cityId === city.id);
+}
+
+function cityYield(city) {
+  const center = tileAt(city.col, city.row);
+  let food = CONFIG.city.baseFood, prod = CONFIG.city.baseProd, sci = CONFIG.city.baseScience;
+  for (const t of cityTiles(city)) {
+    if (t === center) continue;
+    const y = tileYield(city.owner, t);
+    food += y.food;
+    prod += y.prod;
+  }
+  // 相邻山脉：每座 +1 科技
+  for (const n of neighbors(center)) if (n.terrain === 'mountain') sci += CONFIG.terrain.mountain.science;
+  sci += LD(city.owner).eff.science || 0;   // 领袖科技加成
+  return { food, prod, sci };
+}
+
+// 在城市（或附近空格）产出一个单位
+function spawnUnit(type, owner, city) {
+  let spot = tileAt(city.col, city.row);
+  if (unitAt(spot)) {
+    spot = neighbors(spot).find(n => T(n).passable && !unitAt(n));
+  }
+  if (!spot) return null;
+  const u = {
+    id: state.nextId++, owner, type,
+    col: spot.col, row: spot.row,
+    mp: unitStat(owner, type, 'move'),
+  };
+  state.units.push(u);
+  updateVision(owner);
+  return u;
+}
+
+
+/* ==========================================================================
+   ⑦  战斗
+   ========================================================================== */
+
+function resolveCombat(attacker, targetTile) {
+  const defender = unitAt(targetTile);
+  const city = cityAt(targetTile);
+  const luck = () => 1 + (Math.random() - 0.5) * 2 * CONFIG.game.combatLuck;
+  const an = state.players[attacker.owner].name;
+  const atkName = CONFIG.units[attacker.type].name;
+  attacker.mp = 0;   // 攻击一次就用完本回合行动
+
+  // ---- 情况 A：攻打无人驻守的敌方城市 → 扣城防，归零才陷落 ----
+  if (!defender && city && city.owner !== attacker.owner) {
+    const dmg = Math.max(1, Math.round(unitStat(attacker.owner, attacker.type, 'attack') * luck()));
+    city.hp -= dmg;
+    if (city.hp <= 0) {
+      captureCity(city, attacker.owner);
+      moveUnit(attacker, targetTile, T(targetTile).move);
+      attacker.mp = 0;
+    } else {
+      log(`${an}的${atkName} 攻击「${city.name}」，城防 -${dmg}（剩余 ${city.hp}）`, attacker.owner);
+    }
+    updateVision(0); updateVision(1);
+    return;
+  }
+  if (!defender) return;
+
+  // ---- 情况 B：与敌方单位交战 ----
+  const dn = state.players[defender.owner].name;
+  const inCity = city && city.owner === defender.owner;
+  const atk = unitStat(attacker.owner, attacker.type, 'attack') * luck();
+  const def = unitStat(defender.owner, defender.type, 'defense')
+            * (1 + T(targetTile).defense + (inCity ? CONFIG.city.defenseBonus : 0))
+            * luck();
+
+  if (atk > def) {
+    state.units = state.units.filter(u => u !== defender);
+    log(`${an}的${atkName} 击败了 ${dn}的${CONFIG.units[defender.type].name}`, attacker.owner);
+  } else {
+    state.units = state.units.filter(u => u !== attacker);
+    log(`${an}的${atkName} 进攻失败，全军覆没`, defender.owner);
+  }
+  updateVision(0); updateVision(1);
+}
+
+function captureCity(city, newOwner) {
+  const old = city.owner;
+  for (const t of cityTiles(city)) t.owner = newOwner;
+  city.owner = newOwner;
+  city.pop = Math.max(1, Math.floor(city.pop / 2));
+  city.food = 0; city.prod = 0; city.production = null;
+  city.hp = Math.round(cityMaxHp(newOwner) / 2);   // 刚被打下的城池防御虚弱
+  log(`${state.players[newOwner].name} 攻占了「${city.name}」！`, newOwner);
+}
+
+
+/* ==========================================================================
+   ⑧  视野（战争迷雾）
+   ========================================================================== */
+
+function updateVision(pid) {
+  for (const row of state.map) for (const t of row) t.visible[pid] = false;
+  const reveal = (center, r) => {
+    for (const t of tilesInRange(center, r)) { t.visible[pid] = true; t.explored[pid] = true; }
+  };
+  for (const u of state.units) if (u.owner === pid) reveal(tileAt(u.col, u.row), unitStat(pid, u.type, 'vision'));
+  for (const c of state.cities) if (c.owner === pid) reveal(tileAt(c.col, c.row), CONFIG.city.vision + (LD(pid).eff.vision || 0));
+}
+
+
+/* ==========================================================================
+   ⑨  AI —— 逻辑简单但不会卡死：建城 → 造兵 → 扩张 → 遇敌就打
+   ========================================================================== */
+
+function aiTurn() {
+  const AI = 1;
+  const myCities = () => state.cities.filter(c => c.owner === AI);
+  const myUnits  = () => state.units.filter(u => u.owner === AI);
+
+  // --- 1. 生产决策 ---
+  for (const city of myCities()) {
+    if (city.production) continue;
+    const warriors = myUnits().filter(u => u.type === 'warrior').length;
+    const scouts   = myUnits().filter(u => u.type === 'scout').length;
+    // 已有开拓者 + 正在生产的开拓者都要算进去，否则多座城会同时造开拓者导致超建
+    const settlers = myUnits().filter(u => u.type === 'settler').length
+                   + myCities().filter(c => c.production === 'settler').length;
+    if (myCities().length + settlers < CONFIG.game.aiMaxCities) city.production = 'settler';
+    else if (warriors < myCities().length * 2)                  city.production = 'warrior';
+    else if (scouts < 2)                                        city.production = 'scout';
+    else                                                        city.production = 'warrior';
+  }
+
+  // --- 2. 每座城留一个战士驻守，不参与远征 ---
+  for (const u of myUnits()) u.garrison = false;
+  for (const c of myCities()) {
+    const g = myUnits().find(u => u.type === 'warrior' && u.col === c.col && u.row === c.row);
+    if (g) g.garrison = true;
+  }
+
+  // --- 3. 单位行动 ---
+  for (const u of [...myUnits()]) {
+    if (!state.units.includes(u)) continue;   // 可能已在战斗中阵亡
+    if (u.type === 'settler') aiSettler(u, AI);
+    else if (u.type === 'scout') aiScout(u);
+    else aiWarrior(u, AI);
+  }
+}
+
+// 开拓者：找一块合法的好地方建城
+function aiSettler(u, AI) {
+  const here = tileAt(u.col, u.row);
+  if (canFoundCity(here, AI)) {
+    foundCity(here, AI);
+    state.units = state.units.filter(x => x !== u);
+    return;
+  }
+  // 找评分最高的建城点（离自己现有城市不要太远）
+  let best = null;
+  const homes = state.cities.filter(c => c.owner === AI);
+  for (const row of state.map) for (const t of row) {
+    if (!canFoundCity(t, AI)) continue;
+    const near = homes.length ? Math.min(...homes.map(c => hexDist(c, t))) : 0;
+    if (near > 9) continue;
+    const s = startScore(state.map, t) - hexDist(here, t) * 0.8;
+    if (!best || s > best.s) best = { t, s };
+  }
+  if (best) aiWalk(u, best.t);
+}
+
+// 侦察兵：往远处的未知区域跑
+function aiScout(u) {
+  const here = tileAt(u.col, u.row);
+  const cands = state.map.flat().filter(t =>
+    T(t).passable && !unitAt(t) && hexDist(here, t) > 4 && hexDist(here, t) < 12);
+  if (cands.length) aiWalk(u, cands[Math.floor(Math.random() * cands.length)]);
+}
+
+// 战士：附近有敌人就打，没有就去敌方城市，再没有就守家
+function aiWarrior(u, AI) {
+  const here = tileAt(u.col, u.row);
+
+  // 相邻有敌人 → 直接攻击
+  for (const n of neighbors(here)) {
+    const e = unitAt(n), c = cityAt(n);
+    if (u.mp > 0 && ((e && e.owner !== AI) || (c && c.owner !== AI))) {
+      resolveCombat(u, n);
+      return;
+    }
+  }
+  if (u.garrison) return;   // 驻城部队只自卫，不离开
+
+  // 前期只在家门口自卫，到 aiAggression 回合后才远征
+  const wartime = state.turn >= CONFIG.game.aiAggression;
+  const chaseRange = wartime ? 8 : 4;
+
+  // 附近有敌方单位 → 追过去
+  const enemies = state.units.filter(x => x.owner !== AI && hexDist(here, x) <= chaseRange);
+  if (enemies.length) {
+    enemies.sort((a, b) => hexDist(here, a) - hexDist(here, b));
+    aiWalk(u, tileAt(enemies[0].col, enemies[0].row), true);
+    return;
+  }
+  // 战时且兵力足够 → 进军敌方城市
+  const armySize = state.units.filter(x => x.owner === AI && x.type === 'warrior' && !x.garrison).length;
+  const ec = (wartime && armySize >= 2)
+    ? state.cities.filter(c => c.owner !== AI && hexDist(here, c) <= 14) : [];
+  if (ec.length) {
+    ec.sort((a, b) => hexDist(here, a) - hexDist(here, b));
+    aiWalk(u, tileAt(ec[0].col, ec[0].row), true);
+    return;
+  }
+  // 否则回到最近的己方城市附近待命
+  const home = state.cities.filter(c => c.owner === AI);
+  if (home.length) {
+    home.sort((a, b) => hexDist(here, a) - hexDist(here, b));
+    if (hexDist(here, home[0]) > 2) aiWalk(u, tileAt(home[0].col, home[0].row));
+  }
+}
+
+// 沿路径朝目标走，走完移动力为止；attackAtEnd=到达目标相邻处就发起攻击
+function aiWalk(u, target, attackAtEnd) {
+  const here = tileAt(u.col, u.row);
+  if (here === target) return;
+  const path = findPath(here, target);
+  if (!path) return;
+  for (const step of path) {
+    if (u.mp <= 0) return;
+    if (step === target && attackAtEnd) { resolveCombat(u, step); return; }
+    if (unitAt(step) || !T(step).passable) return;
+    moveUnit(u, step, T(step).move);
+  }
+}
+
+
+/* ==========================================================================
+   ⑩  回合流程
+   ========================================================================== */
+
+function processCities(pid) {
+  for (const city of state.cities.filter(c => c.owner === pid)) {
+    const y = cityYield(city);
+    city.food += y.food;
+    city.prod += y.prod;
+    state.players[pid].science += y.sci;
+    city.hp = Math.min(cityMaxHp(pid), city.hp + cityRegen(pid));   // 城防回复
+
+    // 人口增长 → 自动扩张一格领土
+    const need = growthNeed(pid, city.pop);
+    if (city.food >= need) {
+      city.food -= need;
+      city.pop++;
+      expandBorder(city);
+      if (pid === 0) log(`「${city.name}」人口增长到 ${city.pop}，领土扩张`, pid);
+    }
+    // 生产完成
+    if (city.production) {
+      const def = CONFIG.units[city.production];
+      const cost = unitStat(pid, city.production, 'cost');
+      if (city.prod >= cost) {
+        const u = spawnUnit(city.production, pid, city);
+        if (u) {
+          city.prod -= cost;
+          if (pid === 0) log(`「${city.name}」训练出 ${def.name}`, pid);
+          city.production = null;
+        }
+      }
+    }
+  }
+}
+
+function endTurn() {
+  if (state.over) return;
+  clearSelection();
+
+  processCities(0);          // 玩家城市结算
+  aiTurn();                  // AI 行动
+  processCities(1);          // AI 城市结算
+
+  state.turn++;
+  for (const u of state.units) u.mp = unitStat(u.owner, u.type, 'move');
+  updateVision(0); updateVision(1);
+  checkVictory();
+  refresh();
+}
+
+function landCount(pid) {
+  return state.map.flat().filter(t => t.owner === pid).length;
+}
+
+function checkVictory() {
+  const alive = pid => state.cities.some(c => c.owner === pid)
+                    || state.units.some(u => u.owner === pid && u.type === 'settler');
+  if (!alive(1)) return finish('胜利！', '你消灭了罗马的全部城市与开拓者。');
+  if (!alive(0)) return finish('战败…', '你失去了所有城市与开拓者。');
+  if (state.turn > CONFIG.game.maxTurn) {
+    const a = landCount(0), b = landCount(1);
+    if (a > b)      finish('胜利！', `${CONFIG.game.maxTurn} 回合结束，领土 ${a} : ${b}，你占据优势。`);
+    else if (a < b) finish('战败…', `${CONFIG.game.maxTurn} 回合结束，领土 ${a} : ${b}，罗马更胜一筹。`);
+    else            finish('平局', `双方领土均为 ${a} 格。`);
+  }
+}
+
+function finish(title, text) {
+  state.over = true;
+  document.getElementById('ovTitle').textContent = title;
+  document.getElementById('ovText').textContent = text;
+  document.getElementById('overlay').classList.add('show');
+}
+
+
+/* ==========================================================================
+   ⑪  渲染
+   ========================================================================== */
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+let LOGICAL_W = 0;   // 画布的「设计宽度」，用来把点击坐标换算回地图坐标
+let zoom = 1;        // 显示缩放倍数（不影响绘制，只影响 CSS 显示宽度）
+
+function setupCanvas() {
+  const s = CONFIG.map.hexSize;
+  const w = SQRT3 * s * (CONFIG.map.W + 0.5) + 4;
+  const h = 1.5 * s * (CONFIG.map.H - 1) + 2 * s + 4;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr;
+  ctx.scale(dpr, dpr);
+  LOGICAL_W = w;
+  // 手机上默认缩到刚好放下整张地图，电脑上用原始大小
+  zoom = 1;
+  applyZoom(window.innerWidth < 900 ? fitZoom() : 1);
+}
+
+// 让整张地图刚好放进当前容器
+function fitZoom() {
+  const wrap = document.getElementById('canvasWrap');
+  const availW = wrap.clientWidth - 10;
+  const availH = wrap.clientHeight - 10;
+  const ratio = cv.height / cv.width;                 // 画布的高宽比
+  return Math.min(availW / LOGICAL_W, availH / (LOGICAL_W * ratio));
+}
+
+function applyZoom(z) {
+  zoom = Math.max(0.28, Math.min(2.2, z));
+  cv.style.width = (LOGICAL_W * zoom) + 'px';
+}
+function zoomBy(dir) { applyZoom(zoom * (dir > 0 ? 1.3 : 1 / 1.3)); }
+function zoomFit()   { applyZoom(fitZoom()); }
+
+// 转屏 / 改变窗口大小时，如果原本是「适应屏幕」状态就重新适应
+window.addEventListener('resize', () => {
+  if (!state.map) return;
+  if (window.innerWidth < 900 && Math.abs(zoom - fitZoom()) < 0.12) zoomFit();
+});
+
+function hexPath(cx, cy) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const p = hexCorner(cx, cy, i);
+    i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+  }
+  ctx.closePath();
+}
+
+function shade(hex, f) {   // f<1 变暗，f>1 变亮
+  const n = parseInt(hex.slice(1), 16);
+  const c = v => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+}
+
+function draw() {
+  const P = 0;   // 视角玩家
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#0f1116';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // ---- 地形 ----
+  for (const row of state.map) for (const t of row) {
+    const { x, y } = hexCenter(t.col, t.row);
+    hexPath(x, y);
+    if (!t.explored[P]) {
+      ctx.fillStyle = '#1a1c22';                       // 未探索：全黑
+    } else if (!t.visible[P]) {
+      ctx.fillStyle = shade(T(t).color, 0.5);          // 探索过但看不见：压暗
+    } else {
+      ctx.fillStyle = T(t).color;
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 山脉画个三角，森林画个树冠，让地形更好认
+    if (t.explored[P] && t.terrain === 'mountain') {
+      ctx.fillStyle = 'rgba(255,255,255,.30)';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 11); ctx.lineTo(x + 11, y + 8); ctx.lineTo(x - 11, y + 8);
+      ctx.closePath(); ctx.fill();
+    } else if (t.explored[P] && t.terrain === 'forest') {
+      ctx.fillStyle = 'rgba(0,0,0,.30)';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 10); ctx.lineTo(x + 8, y + 7); ctx.lineTo(x - 8, y + 7);
+      ctx.closePath(); ctx.fill();
+    } else if (t.explored[P] && t.terrain === 'hills') {
+      ctx.strokeStyle = 'rgba(0,0,0,.30)'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 11, y + 5); ctx.quadraticCurveTo(x - 4, y - 6, x + 2, y + 5);
+      ctx.moveTo(x, y + 6);      ctx.quadraticCurveTo(x + 7, y - 3, x + 12, y + 6);
+      ctx.stroke();
+    }
+  }
+
+  // ---- 领土描边（只在两侧归属不同的那条边上画）----
+  for (const row of state.map) for (const t of row) {
+    if (t.owner === null || !t.explored[P]) continue;
+    const { x, y } = hexCenter(t.col, t.row);
+    const A = toAxial(t.col, t.row);
+    ctx.strokeStyle = state.players[t.owner].color;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const o = toOffset(A.q + DIRS[i].q, A.r + DIRS[i].r);
+      const n = tileAt(o.col, o.row);
+      if (n && n.owner === t.owner) continue;
+      const p1 = hexCorner(x, y, i), p2 = hexCorner(x, y, i + 1);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+    // 领土内浅浅铺一层己方颜色
+    hexPath(x, y);
+    ctx.fillStyle = state.players[t.owner].color + '22';
+    ctx.fill();
+  }
+
+  // ---- 可移动 / 可攻击高亮 ----
+  if (state.reach) {
+    for (const [k] of state.reach) {
+      const [c, r] = k.split(',').map(Number);
+      const { x, y } = hexCenter(c, r);
+      hexPath(x, y);
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+  for (const t of state.attackable) {
+    const { x, y } = hexCenter(t.col, t.row);
+    hexPath(x, y);
+    ctx.fillStyle = 'rgba(230,70,60,.38)'; ctx.fill();
+    ctx.strokeStyle = '#ff6b5e'; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+
+  // ---- 城市 ----
+  for (const c of state.cities) {
+    const t = tileAt(c.col, c.row);
+    if (!t.explored[P]) continue;
+    const { x, y } = hexCenter(c.col, c.row);
+    const col = state.players[c.owner].color;
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#12141a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#12141a';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(c.pop, x, y + 0.5);
+    // 城防受损时画一条血条
+    const maxHp = cityMaxHp(c.owner);
+    if (c.hp < maxHp) {
+      ctx.fillStyle = 'rgba(0,0,0,.6)';
+      ctx.fillRect(x - 14, y - 22, 28, 4);
+      ctx.fillStyle = '#e0574f';
+      ctx.fillRect(x - 14, y - 22, 28 * Math.max(0, c.hp) / maxHp, 4);
+    }
+    // 城市名
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)';
+    ctx.strokeText(c.name, x, y + 24);
+    ctx.fillStyle = '#fff'; ctx.fillText(c.name, x, y + 24);
+  }
+
+  // ---- 单位（敌方单位只在视野内显示）----
+  for (const u of state.units) {
+    const t = tileAt(u.col, u.row);
+    if (u.owner !== P && !t.visible[P]) continue;
+    const { x, y } = hexCenter(u.col, u.row);
+    const col = state.players[u.owner].color;
+    const sel = state.selUnit === u;
+    ctx.beginPath(); ctx.arc(x, y - 2, 11, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = sel ? 3 : 2;
+    ctx.strokeStyle = sel ? '#ffffff' : '#12141a';
+    ctx.stroke();
+    ctx.fillStyle = '#12141a';
+    ctx.font = 'bold 12px -apple-system, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(CONFIG.units[u.type].icon, x, y - 1.5);
+    // 移动力用完时打个灰点
+    if (u.owner === P && u.mp <= 0) {
+      ctx.beginPath(); ctx.arc(x + 9, y - 10, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#6b7285'; ctx.fill();
+    }
+  }
+
+  // ---- 选中格的高亮框 ----
+  if (state.selTile) {
+    const { x, y } = hexCenter(state.selTile.col, state.selTile.row);
+    hexPath(x, y);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+}
+
+
+/* ==========================================================================
+   ⑫  界面与交互
+   ========================================================================== */
+
+function log(msg, pid) {
+  const box = document.getElementById('log');
+  const d = document.createElement('div');
+  d.textContent = `[${state.turn}] ${msg}`;
+  if (pid !== undefined) d.style.color = state.players[pid].color;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+function clearSelection() {
+  state.selUnit = null; state.selCity = null; state.reach = null; state.attackable = [];
+}
+
+function selectUnit(u) {
+  clearSelection();
+  state.selUnit = u;
+  state.selTile = tileAt(u.col, u.row);
+  state.reach = u.mp > 0 ? computeReach(u) : new Map();
+  state.attackable = [];
+  if (u.mp > 0 && unitStat(u.owner, u.type, 'attack') > 0) {
+    for (const n of neighbors(tileAt(u.col, u.row))) {
+      const e = unitAt(n), c = cityAt(n);
+      if ((e && e.owner !== u.owner) || (c && c.owner !== u.owner)) state.attackable.push(n);
+    }
+  }
+}
+
+cv.addEventListener('contextmenu', e => { e.preventDefault(); clearSelection(); refresh(); });
+
+cv.addEventListener('click', e => {
+  if (state.over) return;
+  const rect = cv.getBoundingClientRect();
+  // 画布可能被窗口缩小显示，要按比例换算回设计坐标
+  const scale = rect.width ? LOGICAL_W / rect.width : 1;
+  const mx = (e.clientX - rect.left) * scale;
+  const my = (e.clientY - rect.top) * scale;
+
+  // 直接找最近的六边形中心 —— 地图只有几百格，完全够快且不会算错
+  let hit = null, bestD = Infinity;
+  for (const row of state.map) for (const t of row) {
+    const c = hexCenter(t.col, t.row);
+    const d = (c.x - mx) ** 2 + (c.y - my) ** 2;
+    if (d < bestD) { bestD = d; hit = t; }
+  }
+  if (!hit) return;
+  onTileClick(hit);
+});
+
+function onTileClick(t) {
+  const u = state.selUnit;
+
+  // 1) 攻击
+  if (u && state.attackable.includes(t)) {
+    resolveCombat(u, t);
+    clearSelection(); refresh(); checkVictory(); return;
+  }
+  // 2) 移动
+  if (u && state.reach && state.reach.has(key(t))) {
+    moveUnit(u, t, state.reach.get(key(t)));
+    selectUnit(u); refresh(); return;
+  }
+  // 3) 选中自己的单位
+  const here = unitAt(t);
+  if (here && here.owner === 0) { selectUnit(here); refresh(); return; }
+  // 4) 选中自己的城市
+  const c = cityAt(t);
+  if (c && c.owner === 0) { clearSelection(); state.selCity = c; state.selTile = t; refresh(); return; }
+  // 5) 只看地块信息
+  clearSelection(); state.selTile = t; refresh();
+}
+
+// ---- 右侧面板 ----
+function renderPanel() {
+  const p = document.getElementById('panel');
+  const t = state.selTile;
+  let html = '';
+
+  if (state.selCity) {
+    const c = state.selCity;
+    const y = cityYield(c);
+    const need = growthNeed(0, c.pop);
+    html += `<h3>🏛 ${c.name}</h3>
+      <div class="row"><span>人口</span><b>${c.pop}</b></div>
+      <div class="row"><span>领土</span><b>${cityTiles(c).length} 格</b></div>
+      <div class="row"><span>每回合产出</span><b class="food">🌾${y.food}</b> <b class="prod">⚒${y.prod}</b> <b class="sci">🔬${y.sci}</b></div>
+      <div class="row"><span>城防</span><b style="color:#ff8f84">${c.hp} / ${cityMaxHp(0)}</b></div>
+      <div class="bar"><i style="width:${c.hp / cityMaxHp(0) * 100}%;background:#e0574f"></i></div>
+      <div class="sep"></div>
+      <div class="row"><span>增长</span><b>${c.food} / ${need}</b></div>
+      <div class="bar"><i style="width:${Math.min(100, c.food / need * 100)}%;background:#5fc98a"></i></div>`;
+    if (c.production) {
+      const d = CONFIG.units[c.production];
+      const cost = unitStat(0, c.production, 'cost');
+      const left = Math.max(0, Math.ceil((cost - c.prod) / Math.max(1, y.prod)));
+      html += `<div class="row"><span>正在生产</span><b>${d.name}</b></div>
+        <div class="bar"><i style="width:${Math.min(100, c.prod / cost * 100)}%;background:#f0a94c"></i></div>
+        <div class="row"><span>${c.prod} / ${cost}</span><span>约 ${left} 回合</span></div>`;
+    } else {
+      html += `<div class="row"><span>生产力库存</span><b class="prod">${c.prod}</b></div>`;
+    }
+    html += `<div class="sep"></div><div style="color:#8b93a7;font-size:12px">选择生产项目</div><div class="btnrow">`;
+    for (const [k, d] of Object.entries(CONFIG.units)) {
+      html += `<button class="${c.production === k ? 'on' : ''}" onclick="setProduction(${c.id},'${k}')">
+        ${d.name} <span style="color:#f0a94c">⚒${unitStat(0, k, 'cost')}</span></button>`;
+    }
+    html += `<button onclick="deselect()">✕ 取消选择</button></div>`;
+
+  } else if (state.selUnit) {
+    const u = state.selUnit, d = CONFIG.units[u.type];
+    const here = tileAt(u.col, u.row);
+    html += `<h3>${d.icon} ${d.name}</h3>
+      <div class="row"><span>移动力</span><b>${u.mp} / ${unitStat(0, u.type, 'move')}</b></div>
+      <div class="row"><span>攻击 / 防御</span><b>${unitStat(0, u.type, 'attack')} / ${unitStat(0, u.type, 'defense')}</b></div>
+      <div class="row"><span>视野</span><b>${unitStat(0, u.type, 'vision')}</b></div>
+      <div class="row"><span>所在地形</span><b>${T(here).name}</b></div>
+      <div class="btnrow">`;
+    if (u.type === 'settler') {
+      const ok = canFoundCity(here, 0);
+      html += `<button onclick="doFound()" ${ok ? '' : 'disabled'}>🏛 在此建城</button>`;
+      if (!ok) html += `<div class="hint">此处不能建城：需要是可占领的陆地，且与任何城市相距 ${CONFIG.city.minDistance} 格以上。</div>`;
+    }
+    html += `<button onclick="skipUnit()">跳过（结束该单位行动）</button>
+             <button onclick="deselect()">✕ 取消选择</button></div>`;
+    if (state.attackable.length) html += `<div class="hint">红色格子里有敌人，点它发起攻击。</div>`;
+
+  } else if (t) {
+    const d = T(t);
+    const y = tileYield(0, t);   // 按你的领袖加成后的产出
+    const bonus = (y.food !== d.food || y.prod !== d.prod) ? ' <span style="color:#5fc98a">(领袖加成)</span>' : '';
+    const owner = t.owner === null ? '无人占领' : state.players[t.owner].name;
+    html += `<h3>${d.name}</h3>
+      <div class="row"><span>坐标</span><b>${t.col}, ${t.row}</b></div>
+      <div class="row"><span>产出${bonus}</span><b class="food">🌾${y.food}</b> <b class="prod">⚒${y.prod}</b></div>
+      <div class="row"><span>移动消耗</span><b>${d.passable ? d.move : '不可通行'}</b></div>
+      <div class="row"><span>防御加成</span><b>+${Math.round(d.defense * 100)}%</b></div>
+      <div class="row"><span>归属</span><b style="color:${t.owner === null ? '#e6e8ee' : state.players[t.owner].color}">${owner}</b></div>`;
+    if (t.terrain === 'mountain') html += `<div class="hint">山脉不可占领，但相邻的城市每回合 +1 科技。</div>`;
+
+  } else {
+    html += `<h3>操作提示</h3>
+      <div class="hint" style="margin-top:0">
+      · 点自己的单位 → 白色格子是可移动范围，点一下就走过去<br>
+      · 红色格子里有敌人 → 点它发起攻击<br>
+      · 开拓者站在合适位置 → 面板出现「建城」按钮<br>
+      · 点自己的城市 → 选择生产开拓者 / 战士 / 侦察兵<br>
+      · 单位右上角有灰点 = 本回合已行动完<br>
+      · 地图太小点不准？用左下角 <b>＋ －</b> 缩放，<b>⤢</b> 回到全图<br><br>
+      目标：第 ${CONFIG.game.maxTurn} 回合时领土多者胜，或直接消灭罗马。
+      </div>`;
+  }
+  p.innerHTML = html;
+}
+
+function renderTopbar() {
+  const my = state.cities.filter(c => c.owner === 0);
+  let f = 0, pr = 0, sc = 0, fi = 0, pi = 0, si = 0;
+  for (const c of my) {
+    const y = cityYield(c);
+    f += c.food; pr += c.prod;
+    fi += y.food; pi += y.prod; si += y.sci;
+  }
+  sc = state.players[0].science;
+  const set = (id, v) => document.getElementById(id).textContent = v;
+  set('tTurn', `${Math.min(state.turn, CONFIG.game.maxTurn)} / ${CONFIG.game.maxTurn}`);
+  set('tFood', f);  set('tFoodInc', `+${fi}`);
+  set('tProd', pr); set('tProdInc', `+${pi}`);
+  set('tSci', sc);  set('tSciInc', `+${si}`);
+  set('tCity', my.length);
+  set('tLand', landCount(0));
+}
+
+function refresh() { draw(); renderPanel(); renderTopbar(); }
+
+// ---- 面板按钮回调 ----
+function setProduction(cityId, type) {
+  const c = state.cities.find(x => x.id === cityId);
+  if (c) c.production = type;
+  refresh();
+}
+function doFound() {
+  const u = state.selUnit;
+  if (!u || u.type !== 'settler') return;
+  const t = tileAt(u.col, u.row);
+  if (!canFoundCity(t, 0)) return;
+  foundCity(t, 0);
+  state.units = state.units.filter(x => x !== u);
+  clearSelection(); state.selTile = t;
+  refresh();
+}
+function skipUnit() {
+  if (state.selUnit) state.selUnit.mp = 0;
+  clearSelection(); refresh();
+}
+function deselect() { clearSelection(); state.selTile = null; refresh(); }
+document.getElementById('endTurn').addEventListener('click', endTurn);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); endTurn(); }
+  if (e.key === 'Escape') { clearSelection(); refresh(); }
+});
+
+
+/* ==========================================================================
+   ⑬  开局
+   ========================================================================== */
+
+// 玩家在开始界面选好领袖后，才真正开局
+function startGame(leaderId) {
+  const mine = LEADERS.find(l => l.id === leaderId);
+  const rest = LEADERS.filter(l => l.id !== leaderId);
+  const foe  = rest[Math.floor(Math.random() * rest.length)];   // AI 随机选一个不同的领袖
+
+  state.players[0].leader = mine; state.players[0].name = mine.civ;
+  state.players[1].leader = foe;  state.players[1].name = foe.civ;
+
+  document.getElementById('start').classList.remove('show');
+  document.getElementById('main').style.visibility = 'visible';
+  document.getElementById('topbar').style.visibility = 'visible';
+  document.getElementById('tLeader').textContent = `${mine.icon} ${mine.name}`;
+  document.getElementById('tLeader').title = mine.desc;
+  init();
+  log(`你选择了 ${mine.name}（${mine.title}）——${mine.desc}`, 0);
+  log(`对手是 ${foe.name}（${foe.title}）——${foe.desc}`, 1);
+  refresh();
+}
+
+// 渲染开始界面的领袖卡片
+function buildStartScreen() {
+  const box = document.getElementById('leaders');
+  box.innerHTML = LEADERS.map(l => `
+    <div class="leader" onclick="startGame('${l.id}')">
+      <div class="lic">${l.icon}</div>
+      <div class="lname">${l.name}<span>${l.civ}</span></div>
+      <div class="ltitle">${l.title}</div>
+      <div class="ldesc">${l.desc}</div>
+      <div class="lplay">${l.play}</div>
+    </div>`).join('');
+}
+
+function init() {
+  const world = generateWorld();
+  state.map = world.map;
+  setupCanvas();
+
+  // 双方各获得 开拓者 + 战士 + 侦察兵
+  world.starts.forEach((start, pid) => {
+    const spots = [start, ...neighbors(start).filter(n => T(n).passable)];
+    ['settler', 'warrior', 'scout'].forEach((type, i) => {
+      const t = spots[i] || spots[0];
+      state.units.push({
+        id: state.nextId++, owner: pid, type,
+        col: t.col, row: t.row, mp: unitStat(pid, type, 'move'),
+      });
+    });
+  });
+
+  updateVision(0); updateVision(1);
+  log('新的文明诞生了。用开拓者建立你的第一座城市吧。');
+  refresh();
+}
+
+buildStartScreen();
+</script>
+</body>
+</html>
